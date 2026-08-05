@@ -77,18 +77,22 @@ from tkinter import ttk
 import time
 
 # 工資相關計算
+transport = 600 #交通費
+lunch_allowance = 1210 #中餐補助
+dinner_allowance = 720 #晚餐補助
+base_salary = payment + transport + lunch_allowance + dinner_allowance #加班算法經常性薪資
 paymentday = payment / 22
 paymenthour = paymentday / 9
 paymentmin = paymenthour / 60
 paymentsec = paymentmin / 60
 
-paymentadd33day = ((payment / 240) * 1.33) * 2
-paymentadd33hour = (payment / 240) * 1.33
+paymentadd33day = ((base_salary / 240) * (4/3)) * 2
+paymentadd33hour = (base_salary / 240) * (4/3)
 paymentadd33min = paymentadd33hour / 60
 paymentadd33sec = paymentadd33min / 60
 
-paymentadd66day = ((payment / 240) * 1.66) * 2
-paymentadd66hour = (payment / 240) * 1.66
+paymentadd66day = ((base_salary / 240) * (5/3)) * 2
+paymentadd66hour = (base_salary / 240) * (5/3)
 paymentadd66min = paymentadd66hour / 60
 paymentadd66sec = paymentadd66min / 60
 
@@ -227,7 +231,7 @@ def update_money():
             money = 0
             rate = 0
         else:
-            turbo_sec_rate = (payment / 240) * 2.0 / 3600
+            turbo_sec_rate = (base_salary / 240) * 2.0 / 3600
             money = diffup_time * turbo_sec_rate
             rate = turbo_sec_rate
 
