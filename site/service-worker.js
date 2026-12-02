@@ -1,4 +1,4 @@
-const CACHE = 'quanta-offclock-v3';
+const CACHE = 'quanta-offclock-v4';
 const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => event.waitUntil(
@@ -17,7 +17,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const response = await fetch(event.request, { cache: 'no-cache' });
+      const response = await fetch(event.request, { cache: 'reload' });
       if (response.ok && response.type !== 'opaque') await cache.put(event.request, response.clone());
       return response;
     } catch {
