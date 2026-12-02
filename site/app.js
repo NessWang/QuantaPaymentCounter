@@ -52,7 +52,7 @@ export function calculateEarnings(elapsedSeconds, salary, turbo = false, transpo
 
 export function calculateShiftEarnings(shift, now, salary, turbo = false, transportBus = false) {
   const elapsedSeconds = shift
-    ? Math.max(0, Math.min(shift.durationMs, (now - shift.start) / 1000))
+    ? Math.max(0, Math.min(shift.durationMs / 1000, (now - shift.start) / 1000))
     : 0;
   return calculateEarnings(elapsedSeconds, salary, turbo, transportBus);
 }
@@ -149,7 +149,7 @@ function update() {
     return;
   }
   const remainingMs = Math.max(0, shift.end - now);
-  const elapsedSeconds = Math.max(0, Math.min(shift.durationMs, (now - shift.start) / 1000));
+  const elapsedSeconds = Math.max(0, Math.min(shift.durationMs / 1000, (now - shift.start) / 1000));
   const totalSeconds = shift.durationMs / 1000;
   const progress = Math.min(100, Math.max(0, totalSeconds > 0 ? elapsedSeconds / totalSeconds * 100 : 0));
   $('hours').textContent = String(Math.floor(remainingMs / 3_600_000)).padStart(2, '0');
