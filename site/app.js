@@ -1,6 +1,19 @@
 const STORAGE_KEY = 'quanta-offclock-settings-v1';
+const DAILY_KEY = 'quanta-offclock-day-v1';
 const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+
+export function resetDailySettings(current) {
+  return {
+    ...DEFAULTS,
+    salary: current?.salary ?? '',
+    transportBus: current?.transportBus === true,
+  };
+}
+
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 const $ = (id) => document.getElementById(id);
 
 export function parseTime(value) {
@@ -75,6 +88,32 @@ let shift = null;
 let frozenEarnings = null;
 let shutdownUntil = 0;
 
+function rollOverDailyState(now) {
+  if (typeof localStorage === 'undefined') return;
+  const today = localDateKey(now);
+  const savedDay = localStorage.getItem(DAILY_KEY);
+  if (!savedDay) {
+    localStorage.setItem(DAILY_KEY, today);
+    return;
+  }
+  if (savedDay === today) return;
+
+  settings = resetDailySettings(settings);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  localStorage.setItem(DAILY_KEY, today);
+  selectedOvertime = 0;
+  turboMode = false;
+  hasEnded = false;
+  frozenEarnings = null;
+  shutdownUntil = 0;
+  hasStarted = Boolean(settings.salary);
+  applyShift(0);
+  $('turbo-button').classList.remove('turbo-on');
+  $('turbo-button').setAttribute('aria-pressed', 'false');
+  $('turbo-button').textContent = 'Turbo mode';
+  document.querySelectorAll('.overtime-button').forEach((button) => button.classList.remove('selected', 'selected-danger'));
+}
+
 function formatMoney(amount) { return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount); }
 function formatTime(date) { return new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date); }
 function setLed(state, label) {
@@ -136,6 +175,7 @@ function renderOvertimeButtons() {
 }
 function update() {
   const now = new Date();
+  rollOverDailyState(now);
   $('today-label').textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full' }).format(now);
   $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
   if (!hasStarted || !shift) {

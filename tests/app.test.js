@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEarnings, calculateShiftEarnings, getShift, parseTime } from '../site/app.js';
+import { calculateEarnings, calculateShiftEarnings, getShift, parseTime, resetDailySettings } from '../site/app.js';
+
+test('daily reset keeps only salary and transport selection', () => {
+  assert.deepEqual(
+    resetDailySettings({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }),
+    { salary: '50350.5', start: '07:00', end: '16:00', transportBus: true },
+  );
+});
 
 test('parseTime accepts valid 24-hour time and rejects invalid values', () => {
   assert.equal(parseTime('08:30'), 510);
