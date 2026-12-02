@@ -1,5 +1,5 @@
-const CACHE = 'quanta-offclock-v5';
-const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'quanta-offclock-v6';
+const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.jpg', './icon-512.jpg', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => event.waitUntil(
   caches.open(CACHE).then((cache) => cache.addAll(CORE)).then(() => self.skipWaiting())
