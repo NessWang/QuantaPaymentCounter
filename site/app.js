@@ -204,6 +204,13 @@ if (typeof document !== 'undefined') {
   $('clean-button').addEventListener('click', clean);
   if (settings.salary) start(); else { applyShift(0); update(); }
   setInterval(update, 250);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch((error) => console.error('Service worker registration failed', error)));
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', async () => {
+    try {
+      const registration = await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
+      registration.update().catch((error) => console.error('Service worker update check failed', error));
+    } catch (error) {
+      console.error('Service worker registration failed', error);
+    }
+  });
 }
 
