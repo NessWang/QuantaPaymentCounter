@@ -39,7 +39,7 @@
 
     <dialog id="settings-dialog" aria-labelledby="settings-title"><form id="settings-form" method="dialog">
       <div class="dialog-heading"><div><p class="eyebrow">PERSONALIZE</p><h2 id="settings-title">你的下班設定</h2></div><button type="button" class="icon-button close-button" id="settings-close" aria-label="關閉設定">×</button></div>
-      <label class="field">月薪（新台幣）<span class="field-hint">自行輸入，可隨時修改；只保存在這台裝置</span><input id="salary-input" name="salary" type="number" min="0" step="1000" inputmode="numeric" placeholder="例如 50000" /></label>
+      <label class="field">月薪（新台幣）<span class="field-hint">可輸入任意金額，不限千元級距；只保存在這台裝置</span><input id="salary-input" name="salary" type="number" step="any" inputmode="decimal" placeholder="例如 50350 或 50350.5" /></label>
       <div class="field-row"><label class="field">上班時間<input id="start-input" name="start" type="time" required /></label><label class="field">一般下班時間<input id="end-input" name="end" type="time" required /></label></div>
       <p class="settings-note">加班薪資沿用原版算法：月薪加固定津貼（交通 $600、中餐 $1,210、晚餐 $720），平日加班前 30 分鐘不計加班費；接續以 1.33 倍及 1.66 倍估算。</p>
       <p class="form-error" id="form-error" role="alert"></p>
