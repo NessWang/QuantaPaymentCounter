@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculateEarnings, getShift, parseTime } from '../app.js';
+
+test('parseTime accepts valid 24-hour time and rejects invalid values', () => {
+  assert.equal(parseTime('08:30'), 510);
+  assert.equal(parseTime('23:59'), 1439);
+  assert.equal(parseTime('24:00'), null);
+  assert.equal(parseTime('8:30'), null);
+});
+
+test('shift supports the original midnight crossing and overtime presets', () => {
+  const date = new Date(2026, 0, 5, 12, 0);
+  const overnight = getShift(date, '15:00', '00:00');
+  assert.equal(overnight.end.getDate(), 6);
+  assert.equal(overnight.durationMs, 9 * 3600000);
+  const overtime = getShift(date, '07:00', '16:00', 1.5);
+  assert.equal(overtime.end.getHours(), 18);
+  assert.equal(overtime.end.getMinutes(), 0);
+});
+
+test('normal pay, unpaid half hour, overtime multipliers, and Turbo mode follow legacy rates', () => {
+  const salary = 50000;
+  assert.equal(calculateEarnings(0, salary).amount, 0);
+  assert.equal(calculateEarnings(9 * 3600, salary).amount, salary / 22);
+  assert.equal(calculateEarnings(9.5 * 3600, salary).amount, salary / 22);
+  const at11_5 = calculateEarnings(11.5 * 3600, salary);
+  assert.ok(Math.abs(at11_5.amount - (salary / 22 + (salary + 2530) / 240 * (4 / 3) * 2)) < 1e-8);
+  const at12 = calculateEarnings(12 * 3600, salary);
+  assert.ok(Math.abs(at12.ratePerSecond - (salary + 2530) / 240 * (5 / 3) / 3600) < 1e-8);
+  const turbo = calculateEarnings(3600, salary, true);
+  assert.ok(Math.abs(turbo.amount - (salary + 2530) / 240 * 2) < 1e-8);
+});
+

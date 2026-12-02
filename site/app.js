@@ -1,0 +1,209 @@
+const STORAGE_KEY = 'quanta-offclock-settings-v1';
+const DEFAULTS = { salary: '', start: '07:00', end: '16:00' };
+const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const $ = (id) => document.getElementById(id);
+
+export function parseTime(value) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value ?? '');
+  if (!match) return null;
+  const hours = Number(match[1]), minutes = Number(match[2]);
+  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+}
+
+export function getShift(startDate, startText, endText, overtimeHours = 0) {
+  const startMinutes = parseTime(startText), endMinutes = parseTime(endText);
+  if (startMinutes === null || endMinutes === null) return null;
+  const start = new Date(startDate);
+  start.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
+  let end;
+  if (overtimeHours > 0) {
+    end = new Date(start.getTime() + (9.5 + overtimeHours) * 3_600_000);
+  } else {
+    end = new Date(startDate);
+    end.setHours(Math.floor(endMinutes / 60), endMinutes % 60, 0, 0);
+    if (end <= start) end.setDate(end.getDate() + 1);
+  }
+  return { start, end, durationMs: end - start };
+}
+
+export function calculateEarnings(elapsedSeconds, salary, turbo = false) {
+  if (!Number.isFinite(salary) || salary <= 0 || !Number.isFinite(elapsedSeconds)) return { amount: 0, ratePerSecond: 0 };
+  const elapsed = Math.max(0, elapsedSeconds);
+  const daily = salary / 22;
+  const regularRate = daily / (9 * 3600);
+  const overtimeBase = (salary + 600 + 1210 + 720) / 240;
+  if (turbo) {
+    const ratePerSecond = overtimeBase * 2 / 3600;
+    return { amount: elapsed * ratePerSecond, ratePerSecond };
+  }
+  if (elapsed > 11.5 * 3600) {
+    const ratePerSecond = overtimeBase * (5 / 3) / 3600;
+    const amount = daily + overtimeBase * (4 / 3) * 2 + (elapsed - 11.5 * 3600) * ratePerSecond;
+    return { amount, ratePerSecond };
+  }
+  if (elapsed > 9.5 * 3600) {
+    const ratePerSecond = overtimeBase * (4 / 3) / 3600;
+    return { amount: daily + (elapsed - 9.5 * 3600) * ratePerSecond, ratePerSecond };
+  }
+  if (elapsed > 9 * 3600) return { amount: daily, ratePerSecond: 0 };
+  return { amount: elapsed * regularRate, ratePerSecond: regularRate };
+}
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved || typeof saved !== 'object') return { ...DEFAULTS };
+    return { ...DEFAULTS, salary: saved.salary ?? '', start: saved.start ?? DEFAULTS.start, end: saved.end ?? DEFAULTS.end };
+  } catch { return { ...DEFAULTS }; }
+}
+
+let settings = typeof localStorage === 'undefined' ? { ...DEFAULTS } : loadSettings();
+let selectedOvertime = 0;
+let turboMode = false;
+let showRate = true;
+let hasStarted = false;
+let hasEnded = false;
+let shift = null;
+let shutdownUntil = 0;
+
+function formatMoney(amount) { return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount); }
+function formatTime(date) { return new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date); }
+function setLed(state, label) {
+  $('led').className = `led ${state}`;
+  $('led-label').textContent = label;
+}
+function applyShift(overtime = selectedOvertime) {
+  const anchor = new Date();
+  shift = getShift(anchor, settings.start, settings.end, overtime);
+  if (!shift) return false;
+  $('end-time').textContent = formatTime(shift.end);
+  $('cross-day').textContent = shift.end.toDateString() !== shift.start.toDateString() ? '（已跨日）' : '';
+  return true;
+}
+function start() {
+  if (!applyShift()) return;
+  hasStarted = true;
+  hasEnded = false;
+  shutdownUntil = 0;
+  update();
+}
+function clean() {
+  selectedOvertime = 0;
+  turboMode = false;
+  $('turbo-button').classList.remove('turbo-on');
+  $('turbo-button').setAttribute('aria-pressed', 'false');
+  $('turbo-button').textContent = 'Turbo mode';
+  document.querySelectorAll('.overtime-button').forEach((button) => button.classList.remove('selected', 'selected-danger'));
+  const startMinutes = parseTime(settings.start);
+  if (startMinutes !== null) {
+    const end = new Date();
+    const cleanEnd = new Date(end.getFullYear(), end.getMonth(), end.getDate(), Math.floor(startMinutes / 60), startMinutes % 60);
+    cleanEnd.setTime(cleanEnd.getTime() + 9 * 3_600_000);
+    const cutoff = new Date(cleanEnd); cutoff.setHours(18, 0, 0, 0);
+    const normalEnd = cleanEnd > cutoff ? cutoff : cleanEnd;
+    settings.end = `${String(normalEnd.getHours()).padStart(2, '0')}:${String(normalEnd.getMinutes()).padStart(2, '0')}`;
+    $('end-input').value = settings.end;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  }
+  start();
+}
+function selectOvertime(hours, button) {
+  selectedOvertime = hours;
+  document.querySelectorAll('.overtime-button').forEach((item) => {
+    item.classList.toggle('selected', item === button);
+    item.classList.toggle('selected-danger', item === button && hours > 4);
+  });
+  start();
+}
+function renderOvertimeButtons() {
+  $('overtime-grid').replaceChildren(...OVERTIME_HOURS.map((hours) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'button overtime-button'; button.textContent = `+${hours}h`;
+    button.setAttribute('aria-label', `設定加班 ${hours} 小時`);
+    button.addEventListener('click', () => selectOvertime(hours, button));
+    return button;
+  }));
+}
+function update() {
+  const now = new Date();
+  $('today-label').textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full' }).format(now);
+  $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
+  if (!hasStarted || !shift) {
+    $('status-message').textContent = settings.salary ? '按下 START 開始倒數，或選擇加班時數。' : '請先從齒輪輸入月薪，再開始倒數。';
+    $('greeting').textContent = '離下班，還有';
+    $('hours').textContent = $('minutes').textContent = $('seconds').textContent = '00';
+    $('progress-label').textContent = '待命'; $('progress-bar').style.width = '0%';
+    $('earned').textContent = settings.salary ? formatMoney(0) : '尚未設定月薪';
+    $('salary-note').textContent = settings.salary ? '開始工作後即時計算' : '請從齒輪輸入月薪';
+    $('rate').textContent = '—'; setLed('green', '待命中');
+    return;
+  }
+  const remainingMs = Math.max(0, shift.end - now);
+  const elapsedSeconds = Math.max(0, Math.min(shift.durationMs, (now - shift.start) / 1000));
+  const totalSeconds = shift.durationMs / 1000;
+  const progress = Math.min(100, Math.max(0, totalSeconds > 0 ? elapsedSeconds / totalSeconds * 100 : 0));
+  $('hours').textContent = String(Math.floor(remainingMs / 3_600_000)).padStart(2, '0');
+  $('minutes').textContent = String(Math.floor(remainingMs % 3_600_000 / 60_000)).padStart(2, '0');
+  $('seconds').textContent = String(Math.floor(remainingMs % 60_000 / 1000)).padStart(2, '0');
+  $('progress-label').textContent = `${Math.floor(progress)}%`; $('progress-bar').style.width = `${progress}%`;
+  const earnings = calculateEarnings(elapsedSeconds, Number(settings.salary), turboMode);
+  $('earned').textContent = settings.salary ? formatMoney(earnings.amount) : '尚未設定月薪';
+  $('salary-note').textContent = turboMode ? 'Turbo：依 2 倍時薪估算' : '含原版津貼與加班倍率';
+  $('rate').textContent = `${formatMoney(earnings.ratePerSecond)}／秒`;
+  if (remainingMs > 0) {
+    $('greeting').textContent = '離下班，還有'; $('status-message').textContent = selectedOvertime ? `加班 ${selectedOvertime} 小時已套用` : '每一秒都在靠近自由。';
+    if (remainingMs <= 3000) setLed(Math.floor(Date.now() / 500) % 2 ? 'blink-red' : 'blink-white', '即將下班');
+    else setLed('green', '計時中');
+    return;
+  }
+  hasEnded = true;
+  $('greeting').textContent = '下班時間到了！';
+  $('progress-label').textContent = '100%'; $('progress-bar').style.width = '100%';
+  if (!shutdownUntil) shutdownUntil = Date.now() + 300_000;
+  const warningSeconds = Math.ceil(Math.max(0, shutdownUntil - Date.now()) / 1000);
+  if (warningSeconds > 0) {
+    const blink = Math.floor(Date.now() / 500) % 2 === 0;
+    setLed(blink ? 'blink-red' : 'blink-white', `下班提醒 ${String(Math.floor(warningSeconds / 60)).padStart(2, '0')}:${String(warningSeconds % 60).padStart(2, '0')}`);
+    $('status-message').textContent = '辛苦了！下班提醒倒數 5 分鐘。';
+  } else {
+    setLed('gray', '提醒結束'); $('status-message').textContent = '下班提醒結束，頁面仍可查看今日薪資。';
+  }
+}
+function openSettings() {
+  $('salary-input').value = settings.salary; $('start-input').value = settings.start; $('end-input').value = settings.end;
+  $('form-error').textContent = ''; $('settings-dialog').showModal();
+}
+
+if (typeof document !== 'undefined') {
+  renderOvertimeButtons();
+  $('settings-open').addEventListener('click', openSettings);
+  $('settings-close').addEventListener('click', () => $('settings-dialog').close());
+  $('settings-cancel').addEventListener('click', () => $('settings-dialog').close());
+  $('settings-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const salary = $('salary-input').value.trim();
+    const startValue = $('start-input').value, endValue = $('end-input').value;
+    if (salary && (!Number.isFinite(Number(salary)) || Number(salary) <= 0)) { $('form-error').textContent = '月薪請輸入大於 0 的數字，或留空稍後設定。'; return; }
+    if (parseTime(startValue) === null || parseTime(endValue) === null || startValue === endValue) { $('form-error').textContent = '請輸入有效的上班與下班時間。'; return; }
+    settings = { salary, start: startValue, end: endValue };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); selectedOvertime = 0;
+    $('settings-dialog').close(); start();
+  });
+  $('rate-toggle').addEventListener('click', () => {
+    showRate = !showRate; $('rate').hidden = !showRate;
+    $('rate-toggle').textContent = showRate ? '隱藏每秒薪資' : '顯示每秒薪資';
+  });
+  $('turbo-button').addEventListener('click', () => {
+    if (!turboMode && !window.confirm('週六加班有害健康，是否確定執行？')) return;
+    turboMode = !turboMode;
+    $('turbo-button').classList.toggle('turbo-on', turboMode);
+    $('turbo-button').setAttribute('aria-pressed', String(turboMode));
+    $('turbo-button').textContent = turboMode ? 'Turbo 已啟用' : 'Turbo mode'; update();
+  });
+  $('start-button').addEventListener('click', start);
+  $('clean-button').addEventListener('click', clean);
+  if (settings.salary) start(); else { applyShift(0); update(); }
+  setInterval(update, 250);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch((error) => console.error('Service worker registration failed', error)));
+}
+

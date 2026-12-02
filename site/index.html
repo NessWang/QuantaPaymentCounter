@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10231f" />
+    <meta name="description" content="廣達下班倒數、加班薪資試算與工作進度追蹤。" />
+    <title>廣達下班倒數計時器</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="廣達下班倒數計時器首頁"><span class="brand-mark">Q</span><span>QUANTA · 下班倒數</span></a>
+        <div class="header-tools"><span class="led-wrap"><span class="led" id="led"></span><span id="led-label">待命中</span></span><button class="icon-button" id="settings-open" aria-label="開啟設定" title="設定">⚙</button></div>
+      </header>
+
+      <section class="hero" aria-labelledby="greeting">
+        <div class="hero-copy"><p class="eyebrow" id="today-label">今天</p><h1 id="greeting">離下班，還有</h1><p class="hero-subtitle" id="status-message">設定月薪，開始追蹤今天的下班倒數。</p></div>
+        <div class="countdown" aria-label="距離下班倒數"><div class="time-unit"><span id="hours">00</span><small>時</small></div><span class="colon">:</span><div class="time-unit"><span id="minutes">00</span><small>分</small></div><span class="colon">:</span><div class="time-unit"><span id="seconds">00</span><small>秒</small></div></div>
+        <div class="progress-wrap"><div class="progress-meta"><span>今日工作進度</span><strong id="progress-label">0%</strong></div><div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div></div>
+      </section>
+
+      <section class="cards" aria-label="今日薪資與時間">
+        <article class="card salary-card"><div class="card-icon mint">$</div><div class="card-content"><p class="card-label">今日已累積薪資</p><p class="card-value" id="earned">尚未設定月薪</p><div class="rate-row"><span class="card-note" id="salary-note">請從齒輪輸入月薪</span><span class="card-note rate-value" id="rate">$0.00／秒</span></div></div></article>
+        <article class="card"><div class="card-icon coral">↗</div><div class="card-content"><p class="card-label">預計下班時間</p><p class="card-value" id="end-time">16:00</p><p class="card-note" id="cross-day"></p></div></article>
+      </section>
+
+      <section class="controls" aria-label="倒數控制">
+        <div class="control-heading"><div><p class="eyebrow">OVERTIME</p><h2>加班時數</h2></div><button class="button turbo" id="turbo-button" aria-pressed="false">Turbo mode</button></div>
+        <div class="overtime-grid" id="overtime-grid"></div>
+        <div class="action-row"><button class="button secondary" id="rate-toggle">隱藏每秒薪資</button><span class="action-spacer"></span><button class="button start" id="start-button">START</button><button class="button clean" id="clean-button">CLEAN</button></div>
+      </section>
+      <footer class="footer"><span class="live-dot"></span><span id="clock">現在時間 --:--:--</span><span class="footer-separator">·</span><span>設定只保存在這台裝置</span></footer>
+    </main>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title"><form id="settings-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">PERSONALIZE</p><h2 id="settings-title">你的下班設定</h2></div><button type="button" class="icon-button close-button" id="settings-close" aria-label="關閉設定">×</button></div>
+      <label class="field">月薪（新台幣）<span class="field-hint">自行輸入，可隨時修改；只保存在這台裝置</span><input id="salary-input" name="salary" type="number" min="0" step="1000" inputmode="numeric" placeholder="例如 50000" /></label>
+      <div class="field-row"><label class="field">上班時間<input id="start-input" name="start" type="time" required /></label><label class="field">一般下班時間<input id="end-input" name="end" type="time" required /></label></div>
+      <p class="settings-note">加班薪資沿用原版算法：月薪加固定津貼（交通 $600、中餐 $1,210、晚餐 $720），平日加班前 30 分鐘不計加班費；接續以 1.33 倍及 1.66 倍估算。</p>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="settings-cancel">取消</button><button type="submit" class="button primary">儲存設定</button></div>
+    </form></dialog>
+    <noscript>請開啟 JavaScript，以使用下班倒數計時器。</noscript>
+  </body>
+</html>
+

@@ -1,0 +1,14 @@
+{
+  "name": "廣達下班倒數計時器",
+  "short_name": "下班倒數",
+  "description": "看看離下班還有多久，以及今天已累積多少薪資。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#091714",
+  "theme_color": "#10231f",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
+
