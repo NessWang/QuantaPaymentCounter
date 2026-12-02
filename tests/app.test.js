@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEarnings, getShift, parseTime } from '../site/app.js';
+import { calculateEarnings, calculateShiftEarnings, getShift, parseTime } from '../site/app.js';
 
 test('parseTime accepts valid 24-hour time and rejects invalid values', () => {
   assert.equal(parseTime('08:30'), 510);
@@ -17,6 +17,15 @@ test('shift supports the original midnight crossing and overtime presets', () =>
   const overtime = getShift(date, '07:00', '16:00', 1.5);
   assert.equal(overtime.end.getHours(), 18);
   assert.equal(overtime.end.getMinutes(), 0);
+});
+
+test('earnings stay capped when a shift is first opened after its end time', () => {
+  const shift = getShift(new Date(2026, 0, 5, 12, 0), '07:00', '16:00');
+  const salary = 50000;
+  const atEnd = calculateShiftEarnings(shift, shift.end, salary);
+  const afterEnd = calculateShiftEarnings(shift, new Date(shift.end.getTime() + 2 * 3600000), salary);
+  assert.equal(afterEnd.amount, atEnd.amount);
+  assert.equal(afterEnd.ratePerSecond, atEnd.ratePerSecond);
 });
 
 test('normal pay, unpaid half hour, overtime multipliers, and Turbo mode follow legacy rates', () => {

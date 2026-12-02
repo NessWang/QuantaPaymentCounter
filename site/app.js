@@ -50,6 +50,13 @@ export function calculateEarnings(elapsedSeconds, salary, turbo = false, transpo
   return { amount: elapsed * regularRate, ratePerSecond: regularRate };
 }
 
+export function calculateShiftEarnings(shift, now, salary, turbo = false, transportBus = false) {
+  const elapsedSeconds = shift
+    ? Math.max(0, Math.min(shift.durationMs, (now - shift.start) / 1000))
+    : 0;
+  return calculateEarnings(elapsedSeconds, salary, turbo, transportBus);
+}
+
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -65,6 +72,7 @@ let showRate = true;
 let hasStarted = false;
 let hasEnded = false;
 let shift = null;
+let frozenEarnings = null;
 let shutdownUntil = 0;
 
 function formatMoney(amount) { return new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount); }
@@ -85,6 +93,7 @@ function start() {
   if (!applyShift()) return;
   hasStarted = true;
   hasEnded = false;
+  frozenEarnings = null;
   shutdownUntil = 0;
   update();
 }
@@ -147,7 +156,14 @@ function update() {
   $('minutes').textContent = String(Math.floor(remainingMs % 3_600_000 / 60_000)).padStart(2, '0');
   $('seconds').textContent = String(Math.floor(remainingMs % 60_000 / 1000)).padStart(2, '0');
   $('progress-label').textContent = `${Math.floor(progress)}%`; $('progress-bar').style.width = `${progress}%`;
-  const earnings = calculateEarnings(elapsedSeconds, Number(settings.salary), turboMode, settings.transportBus);
+  const calculatedEarnings = calculateShiftEarnings(shift, now, Number(settings.salary), turboMode, settings.transportBus);
+  let earnings = calculatedEarnings;
+  if (remainingMs <= 0) {
+    if (frozenEarnings === null) frozenEarnings = calculatedEarnings;
+    earnings = frozenEarnings;
+  } else {
+    frozenEarnings = null;
+  }
   $('earned').textContent = settings.salary ? formatMoney(earnings.amount) : '尚未設定月薪';
   $('salary-note').textContent = turboMode ? 'Turbo：依 2 倍時薪估算' : '含原版津貼與加班倍率';
   $('rate').textContent = `${formatMoney(earnings.ratePerSecond)}／秒`;
