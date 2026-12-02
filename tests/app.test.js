@@ -30,5 +30,9 @@ test('normal pay, unpaid half hour, overtime multipliers, and Turbo mode follow 
   assert.ok(Math.abs(at12.ratePerSecond - (salary + 2530) / 240 * (5 / 3) / 3600) < 1e-8);
   const turbo = calculateEarnings(3600, salary, true);
   assert.ok(Math.abs(turbo.amount - (salary + 2530) / 240 * 2) < 1e-8);
+  const busOvertime = calculateEarnings(10 * 3600, salary, false, true);
+  assert.ok(Math.abs(busOvertime.ratePerSecond - (salary + 1930) / 240 * (4 / 3) / 3600) < 1e-8);
+  const busTurbo = calculateEarnings(3600, salary, true, true);
+  assert.ok(Math.abs(busTurbo.amount - (salary + 1930) / 240 * 2) < 1e-8);
 });
 

@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'quanta-offclock-settings-v1';
-const DEFAULTS = { salary: '', start: '07:00', end: '16:00' };
+const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const $ = (id) => document.getElementById(id);
 
@@ -26,12 +26,13 @@ export function getShift(startDate, startText, endText, overtimeHours = 0) {
   return { start, end, durationMs: end - start };
 }
 
-export function calculateEarnings(elapsedSeconds, salary, turbo = false) {
+export function calculateEarnings(elapsedSeconds, salary, turbo = false, transportBus = false) {
   if (!Number.isFinite(salary) || salary <= 0 || !Number.isFinite(elapsedSeconds)) return { amount: 0, ratePerSecond: 0 };
   const elapsed = Math.max(0, elapsedSeconds);
   const daily = salary / 22;
   const regularRate = daily / (9 * 3600);
-  const overtimeBase = (salary + 600 + 1210 + 720) / 240;
+  const transportAllowance = transportBus ? 0 : 600;
+  const overtimeBase = (salary + transportAllowance + 1210 + 720) / 240;
   if (turbo) {
     const ratePerSecond = overtimeBase * 2 / 3600;
     return { amount: elapsed * ratePerSecond, ratePerSecond };
@@ -53,7 +54,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!saved || typeof saved !== 'object') return { ...DEFAULTS };
-    return { ...DEFAULTS, salary: saved.salary ?? '', start: saved.start ?? DEFAULTS.start, end: saved.end ?? DEFAULTS.end };
+    return { ...DEFAULTS, salary: saved.salary ?? '', start: saved.start ?? DEFAULTS.start, end: saved.end ?? DEFAULTS.end, transportBus: saved.transportBus === true };
   } catch { return { ...DEFAULTS }; }
 }
 
@@ -146,7 +147,7 @@ function update() {
   $('minutes').textContent = String(Math.floor(remainingMs % 3_600_000 / 60_000)).padStart(2, '0');
   $('seconds').textContent = String(Math.floor(remainingMs % 60_000 / 1000)).padStart(2, '0');
   $('progress-label').textContent = `${Math.floor(progress)}%`; $('progress-bar').style.width = `${progress}%`;
-  const earnings = calculateEarnings(elapsedSeconds, Number(settings.salary), turboMode);
+  const earnings = calculateEarnings(elapsedSeconds, Number(settings.salary), turboMode, settings.transportBus);
   $('earned').textContent = settings.salary ? formatMoney(earnings.amount) : '尚未設定月薪';
   $('salary-note').textContent = turboMode ? 'Turbo：依 2 倍時薪估算' : '含原版津貼與加班倍率';
   $('rate').textContent = `${formatMoney(earnings.ratePerSecond)}／秒`;
@@ -171,6 +172,7 @@ function update() {
 }
 function openSettings() {
   $('salary-input').value = settings.salary; $('start-input').value = settings.start; $('end-input').value = settings.end;
+  $('transport-bus-input').checked = settings.transportBus;
   $('form-error').textContent = ''; $('settings-dialog').showModal();
 }
 
@@ -185,7 +187,7 @@ if (typeof document !== 'undefined') {
     const startValue = $('start-input').value, endValue = $('end-input').value;
     if (salary && (!Number.isFinite(Number(salary)) || Number(salary) <= 0)) { $('form-error').textContent = '月薪請輸入大於 0 的數字，或留空稍後設定。'; return; }
     if (parseTime(startValue) === null || parseTime(endValue) === null || startValue === endValue) { $('form-error').textContent = '請輸入有效的上班與下班時間。'; return; }
-    settings = { salary, start: startValue, end: endValue };
+    settings = { salary, start: startValue, end: endValue, transportBus: $('transport-bus-input').checked };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); selectedOvertime = 0;
     $('settings-dialog').close(); start();
   });
