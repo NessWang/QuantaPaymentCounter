@@ -599,4 +599,3 @@ update_cross_day_label()
 refresh_current_time()
 check_payment()  # 啟動前檢查 payment 是否正確
 tk_obj.mainloop()
-
