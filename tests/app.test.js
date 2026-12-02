@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEarnings, getShift, parseTime } from '../app.js';
+import { calculateEarnings, getShift, parseTime } from '../site/app.js';
 
 test('parseTime accepts valid 24-hour time and rejects invalid values', () => {
   assert.equal(parseTime('08:30'), 510);
