@@ -6,6 +6,7 @@ from tkinter import messagebox
 import os
 import sys
 import subprocess
+import math
 
 def resource_path(relative_path):
     """取得資源的絕對路徑，支援開發與打包執行"""
@@ -14,49 +15,58 @@ def resource_path(relative_path):
         base_path = sys._MEIPASS
     except AttributeError:
         # 開發時的資料夾
-        base_path = os.path.abspath(".")
+        base_path = os.path.dirname(os.path.abspath(__file__))
 
     return os.path.join(base_path, relative_path)
 
-CONFIG_FILE = resource_path('config.txt')
-# ==== Step 1: 從 config.txt 讀取月薪 ====
-def read_payment():
-    if not os.path.exists(CONFIG_FILE):
-        return None
+APP_DIR = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+CONFIG_FILE = os.path.join(APP_DIR, 'config.txt')
+
+def read_settings():
+    values = {}
     try:
         with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
             for line in f:
-                if line.startswith("payment="):
-                    return int(line.strip().split('=')[1])
-    except:
-        return None
+                if '=' in line:
+                    key, value = line.strip().split('=', 1)
+                    values[key] = value
+    except (OSError, UnicodeError):
+        pass
+    try:
+        saved_payment = float(values.get('payment', ''))
+        if not math.isfinite(saved_payment) or saved_payment <= 0:
+            saved_payment = None
+    except (TypeError, ValueError):
+        saved_payment = None
+    saved_transport_bus = values.get('transport_bus', '0').lower() in ('1', 'true', 'yes', 'on')
+    return saved_payment, saved_transport_bus
 
-# ==== Step 2: 寫入月薪到 config.txt ====
-def write_payment(new_payment):
+def write_settings(new_payment, rides_transport_bus):
     with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-        f.write(f"payment={new_payment}\n")
+        f.write(f"payment={new_payment:g}\n")
+        f.write(f"transport_bus={1 if rides_transport_bus else 0}\n")
 
 # ==== Step 3: 若未設定，跳出視窗輸入 ====
-payment = read_payment()
+payment, transport_bus = read_settings()
 
 if payment is None or payment <= 0:
     def on_submit():
         try:
-            entered_value = int(entry.get())
-            if entered_value <= 0:
+            entered_value = float(entry.get().strip().replace(',', ''))
+            if not math.isfinite(entered_value) or entered_value <= 0:
                 raise ValueError
-            write_payment(entered_value)
+            write_settings(entered_value, transport_bus)
             root.destroy()
             subprocess.Popen([sys.executable] + sys.argv, shell=True)
         except ValueError:
-            messagebox.showerror("輸入錯誤", "請輸入正整數底薪")
+            messagebox.showerror("輸入錯誤", "請輸入大於 0 的有效月薪數字")
 
     root = tk.Tk()
     root.title("首次執行 - 請輸入底薪")
     root.geometry("300x120")
     root.iconbitmap(resource_path("assets/Dog.ico"))
 
-    label = tk.Label(root, text="請輸入你的月薪（整數）：")
+    label = tk.Label(root, text="請輸入你的月薪（可含小數）：")
     label.pack(pady=5)
 
     entry = tk.Entry(root)
@@ -76,25 +86,42 @@ from tkinter import *
 from tkinter import ttk
 import time
 
-# 工資相關計算
-transport = 600 #交通費
-lunch_allowance = 1210 #中餐補助
-dinner_allowance = 720 #晚餐補助
-base_salary = payment + transport + lunch_allowance + dinner_allowance #加班算法經常性薪資
-paymentday = payment / 22
-paymenthour = paymentday / 9
-paymentmin = paymenthour / 60
-paymentsec = paymentmin / 60
+# 工資相關計算。搭乘交通車時不計 600 元交通補助。
+transport = 600
+lunch_allowance = 1210
+dinner_allowance = 720
+base_salary = 0
+paymentday = paymentsec = 0
+paymentadd33day = paymentadd33sec = 0
+paymentadd66day = paymentadd66sec = 0
 
-paymentadd33day = ((base_salary / 240) * (4/3)) * 2
-paymentadd33hour = (base_salary / 240) * (4/3)
-paymentadd33min = paymentadd33hour / 60
-paymentadd33sec = paymentadd33min / 60
+def recalculate_rates():
+    global transport, base_salary, paymentday, paymentsec
+    global paymentadd33day, paymentadd33sec, paymentadd66day, paymentadd66sec
+    transport = 0 if transport_bus else 600
+    base_salary = payment + transport + lunch_allowance + dinner_allowance
+    paymentday = payment / 22
+    paymentsec = paymentday / 9 / 3600
+    paymentadd33day = ((base_salary / 240) * (4 / 3)) * 2
+    paymentadd33sec = (base_salary / 240) * (4 / 3) / 3600
+    paymentadd66day = ((base_salary / 240) * (5 / 3)) * 2
+    paymentadd66sec = (base_salary / 240) * (5 / 3) / 3600
 
-paymentadd66day = ((base_salary / 240) * (5/3)) * 2
-paymentadd66hour = (base_salary / 240) * (5/3)
-paymentadd66min = paymentadd66hour / 60
-paymentadd66sec = paymentadd66min / 60
+recalculate_rates()
+
+def calculate_earnings(elapsed_seconds, turbo=False):
+    """Return the capped daily earnings and current per-second rate."""
+    elapsed = max(0.0, elapsed_seconds)
+    if turbo:
+        rate = (base_salary / 240) * 2 / 3600
+        return elapsed * rate, rate
+    if elapsed > 41400:
+        return paymentday + paymentadd33day + (elapsed - 41400) * paymentadd66sec, paymentadd66sec
+    if elapsed > 34200:
+        return paymentday + (elapsed - 34200) * paymentadd33sec, paymentadd33sec
+    if elapsed > 32400:
+        return paymentday, 0.0
+    return elapsed * paymentsec, paymentsec
 
 # 全域變數
 overtime_hours = 0.0
@@ -199,6 +226,7 @@ def update_countdown():
         progress_var.set(100)
         last_progress = 100
         set_led_color('gray')
+        update_money()  # 到點時結算到下班秒數，之後不再累加
     else:
         h = diff // 3600
         m = (diff % 3600) // 60
@@ -218,54 +246,22 @@ def update_countdown():
 
 def update_money():
     global has_ended
-    if not has_started or has_ended:
+    if not has_started:
         return
     now = time.time()
     off_time, up_time = get_work_and_off_times()
     if off_time is None or up_time is None:
         return
-    diffup_time = now - up_time
-    # ===== Turbo mode：整天 2.0 倍 =====
-    if turbo_mode:
-        if diffup_time < 0:
-            money = 0
-            rate = 0
-        else:
-            turbo_sec_rate = (base_salary / 240) * 2.0 / 3600
-            money = diffup_time * turbo_sec_rate
-            rate = turbo_sec_rate
-
-        money_label.config(text=f"${money:.2f}")
-        if show_per_sec:
-            per_sec_label.config(text=f"${rate:.2f}/sec")
-        tk_obj.after(100, update_money)
-        return
-    # ===== Normal mode：平日算法 =====
-    if diffup_time < 0:
-        money = 0
-        rate = 0
-        label_suffix = ""
-    elif diffup_time > 41400:
-        money = paymentday + paymentadd33day + (diffup_time - 41400) * paymentadd66sec
-        rate = paymentadd66sec
-        label_suffix = ""
-    elif diffup_time > 34200:
-        money = paymentday + (diffup_time - 34200) * paymentadd33sec
-        rate = paymentadd33sec
-        label_suffix = ""
-    elif diffup_time > 32400:
-        money = paymentday
-        rate = 0
-        label_suffix = ""
-    else:
-        money = diffup_time * paymentsec
-        rate = paymentsec
-        label_suffix = ""
-
+    duration = max(0.0, off_time - up_time)
+    elapsed = min(duration, max(0.0, now - up_time))
+    money, rate = calculate_earnings(elapsed, turbo_mode)
     money_label.config(text=f"${money:.2f}")
     if show_per_sec:
-        per_sec_label.config(text=f"${rate:.2f}/sec {label_suffix}")
-    tk_obj.after(100, update_money)
+        per_sec_label.config(text=f"${rate:.2f}/sec")
+    if now >= off_time:
+        return
+    if not has_ended:
+        tk_obj.after(100, update_money)
 
 def refresh_current_time():
     curr_time.config(text=time.strftime('%Y-%m-%d %H:%M:%S'))
@@ -368,18 +364,12 @@ def start_all():
     if off_time is None or up_time is None:
         return
 
-    if now > off_time:
+    if now >= off_time:
         # 已超過下班時間，直接計算薪資並顯示，不啟動倒數
-        diffup_time = off_time - up_time
-        if diffup_time > 41400:
-            money = paymentday + paymentadd33day + (diffup_time - 41400) * paymentadd66sec
-        elif diffup_time > 34200:
-            money = paymentday + (diffup_time - 34200) * paymentadd33sec
-        elif diffup_time > 32400:
-            money = paymentday
-        else:
-            money = diffup_time * paymentsec
+        money, rate = calculate_earnings(max(0.0, off_time - up_time), turbo_mode)
         money_label.config(text=f"${money:.2f}")
+        if show_per_sec:
+            per_sec_label.config(text=f"${rate:.2f}/sec")
         down_label.config(text="已到下班時間")
         has_ended = True
         progress_var.set(100)
@@ -389,6 +379,54 @@ def start_all():
     # 尚未到下班時間，開始正常倒數與薪資計算
     update_countdown()
     update_money()
+
+def open_settings():
+    settings_win = Toplevel(tk_obj)
+    settings_win.title("薪資與交通車設定")
+    settings_win.geometry("330x210")
+    settings_win.resizable(False, False)
+    settings_win.config(bg="white")
+    settings_win.iconbitmap(resource_path("assets/Dog.ico"))
+    settings_win.transient(tk_obj)
+    settings_win.grab_set()
+
+    Label(settings_win, text="月薪（新台幣）", bg="white", font=FONT_BOLD).pack(anchor="w", padx=18, pady=(16, 4))
+    salary_entry = Entry(settings_win, font=FONT_DEFAULT)
+    salary_entry.insert(0, f"{payment:g}")
+    salary_entry.pack(fill="x", padx=18)
+    bus_var = tk.BooleanVar(value=transport_bus)
+    ttk.Checkbutton(
+        settings_win,
+        text="我有搭乘交通車（不計 $600 交通費補助）",
+        variable=bus_var,
+    ).pack(anchor="w", padx=18, pady=12)
+
+    def save_settings():
+        global payment, transport_bus
+        try:
+            new_payment = float(salary_entry.get().strip().replace(',', ''))
+            if not math.isfinite(new_payment) or new_payment <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showerror("輸入錯誤", "請輸入大於 0 的有效月薪數字", parent=settings_win)
+            return
+        payment = new_payment
+        transport_bus = bus_var.get()
+        try:
+            write_settings(payment, transport_bus)
+        except OSError as error:
+            messagebox.showerror("儲存失敗", f"無法寫入設定檔：{error}", parent=settings_win)
+            return
+        recalculate_rates()
+        settings_win.destroy()
+        start_all()
+
+    action_row = Frame(settings_win, bg="white")
+    action_row.pack(fill="x", padx=18, pady=(0, 16))
+    Button(action_row, text="取消", command=settings_win.destroy).pack(side="right", padx=(8, 0))
+    Button(action_row, text="儲存", command=save_settings, bg="#4CAF50", fg="white").pack(side="right")
+    salary_entry.focus_set()
+    salary_entry.bind("<Return>", lambda _event: save_settings())
 
 #檢查有無輸入Payment
 def check_payment():
@@ -433,6 +471,8 @@ shutdown_label = Label(tk_obj, text='', font=('微軟正黑體', 10), fg='red', 
 shutdown_label.place(x=10, y=28)
 
 Label(tk_obj, text='下班倒數計時', font=FONT_BOLD_LARGE, bg='white').pack()
+settings_btn = Button(tk_obj, text='⚙', font=('微軟正黑體', 14), command=open_settings, relief='flat', bg='white')
+settings_btn.place(x=320, y=4, width=35, height=30)
 Label(tk_obj, font=FONT_BOLD, text='當前時間：', bg='white').place(x=15, y=50)
 curr_time = Label(tk_obj, font=FONT_DEFAULT, text='', fg='gray25', bg='white')
 curr_time.place(x=120, y=52)
@@ -559,3 +599,4 @@ update_cross_day_label()
 refresh_current_time()
 check_payment()  # 啟動前檢查 payment 是否正確
 tk_obj.mainloop()
+
