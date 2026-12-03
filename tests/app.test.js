@@ -2,21 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateEarnings, calculateShiftEarnings, createPostReminderState, getShift, parseTime, resetDailySettings } from '../site/app.js';
 
-test('daily reset keeps only salary and transport selection', () => {
+test('daily reset preserves salary, transit choice, and configured work hours', () => {
   assert.deepEqual(
     resetDailySettings({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }),
-    { salary: '50350.5', start: '07:00', end: '16:00', transportBus: true },
+    { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
   );
 });
 
-test('five-minute reminder reset keeps final earnings and only salary/transport preferences', () => {
+test('five-minute reminder reset keeps final earnings and configured work hours', () => {
   assert.deepEqual(
     createPostReminderState(
       { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
       1234.56,
     ),
     {
-      settings: { salary: '50350.5', start: '07:00', end: '16:00', transportBus: true },
+      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
       lastEarnings: 1234.56,
     },
   );

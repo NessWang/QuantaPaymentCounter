@@ -8,6 +8,8 @@ export function resetDailySettings(current) {
   return {
     ...DEFAULTS,
     salary: current?.salary ?? '',
+    start: current?.start ?? DEFAULTS.start,
+    end: current?.end ?? DEFAULTS.end,
     transportBus: current?.transportBus === true,
   };
 }
