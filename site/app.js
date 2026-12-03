@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'quanta-offclock-settings-v1';
 const DAILY_KEY = 'quanta-offclock-day-v1';
+const LAST_EARNINGS_KEY = 'quanta-offclock-last-earnings-v1';
 const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -8,6 +9,13 @@ export function resetDailySettings(current) {
     ...DEFAULTS,
     salary: current?.salary ?? '',
     transportBus: current?.transportBus === true,
+  };
+}
+
+export function createPostReminderState(currentSettings, finalEarnings) {
+  return {
+    settings: resetDailySettings(currentSettings),
+    lastEarnings: Number.isFinite(finalEarnings) ? Math.max(0, finalEarnings) : 0,
   };
 }
 
@@ -70,6 +78,13 @@ export function calculateShiftEarnings(shift, now, salary, turbo = false, transp
   return calculateEarnings(elapsedSeconds, salary, turbo, transportBus);
 }
 
+function loadLastEarnings() {
+  const saved = localStorage.getItem(LAST_EARNINGS_KEY);
+  if (saved === null) return null;
+  const amount = Number(saved);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -79,6 +94,7 @@ function loadSettings() {
 }
 
 let settings = typeof localStorage === 'undefined' ? { ...DEFAULTS } : loadSettings();
+let lastEarnings = typeof localStorage === 'undefined' ? null : loadLastEarnings();
 let selectedOvertime = 0;
 let turboMode = false;
 let showRate = true;
@@ -100,6 +116,8 @@ function rollOverDailyState(now) {
 
   settings = resetDailySettings(settings);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  localStorage.removeItem(LAST_EARNINGS_KEY);
+  lastEarnings = null;
   localStorage.setItem(DAILY_KEY, today);
   selectedOvertime = 0;
   turboMode = false;
@@ -130,6 +148,8 @@ function applyShift(overtime = selectedOvertime) {
 }
 function start() {
   if (!applyShift()) return;
+  lastEarnings = null;
+  localStorage.removeItem(LAST_EARNINGS_KEY);
   hasStarted = true;
   hasEnded = false;
   frozenEarnings = null;
@@ -173,6 +193,33 @@ function renderOvertimeButtons() {
     return button;
   }));
 }
+function resetAfterReminder() {
+  const finalEarnings = frozenEarnings?.amount
+    ?? calculateShiftEarnings(shift, new Date(), Number(settings.salary), turboMode, settings.transportBus).amount;
+  const state = createPostReminderState(settings, finalEarnings);
+  settings = state.settings;
+  lastEarnings = state.lastEarnings;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  localStorage.setItem(LAST_EARNINGS_KEY, String(lastEarnings));
+
+  selectedOvertime = 0;
+  turboMode = false;
+  showRate = true;
+  hasStarted = false;
+  hasEnded = false;
+  shift = null;
+  frozenEarnings = null;
+  shutdownUntil = 0;
+  applyShift(0);
+  $('turbo-button').classList.remove('turbo-on');
+  $('turbo-button').setAttribute('aria-pressed', 'false');
+  $('turbo-button').textContent = 'Turbo mode';
+  $('rate').hidden = false;
+  $('rate-toggle').textContent = '隱藏每秒薪資';
+  document.querySelectorAll('.overtime-button').forEach((button) => button.classList.remove('selected', 'selected-danger'));
+  update();
+}
+
 function update() {
   const now = new Date();
   rollOverDailyState(now);
@@ -183,8 +230,12 @@ function update() {
     $('greeting').textContent = '離下班，還有';
     $('hours').textContent = $('minutes').textContent = $('seconds').textContent = '00';
     $('progress-label').textContent = '待命'; $('progress-bar').style.width = '0%';
-    $('earned').textContent = settings.salary ? formatMoney(0) : '尚未設定月薪';
-    $('salary-note').textContent = settings.salary ? '開始工作後即時計算' : '請從齒輪輸入月薪';
+    $('earned').textContent = lastEarnings !== null
+      ? formatMoney(lastEarnings)
+      : (settings.salary ? formatMoney(0) : '尚未設定月薪');
+    $('salary-note').textContent = lastEarnings !== null
+      ? '上次班次累計（按 START 開始新一輪）'
+      : (settings.salary ? '開始工作後即時計算' : '請從齒輪輸入月薪');
     $('rate').textContent = '—'; setLed('green', '待命中');
     return;
   }
@@ -223,7 +274,7 @@ function update() {
     setLed(blink ? 'blink-red' : 'blink-white', `下班提醒 ${String(Math.floor(warningSeconds / 60)).padStart(2, '0')}:${String(warningSeconds % 60).padStart(2, '0')}`);
     $('status-message').textContent = '辛苦了！下班提醒倒數 5 分鐘。';
   } else {
-    setLed('gray', '提醒結束'); $('status-message').textContent = '下班提醒結束，頁面仍可查看今日薪資。';
+    resetAfterReminder();
   }
 }
 function openSettings() {
@@ -245,7 +296,13 @@ if (typeof document !== 'undefined') {
     if (parseTime(startValue) === null || parseTime(endValue) === null || startValue === endValue) { $('form-error').textContent = '請輸入有效的上班與下班時間。'; return; }
     settings = { salary, start: startValue, end: endValue, transportBus: $('transport-bus-input').checked };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); selectedOvertime = 0;
-    $('settings-dialog').close(); start();
+    $('settings-dialog').close();
+    if (lastEarnings !== null && !hasStarted) {
+      applyShift(0);
+      update();
+    } else {
+      start();
+    }
   });
   $('rate-toggle').addEventListener('click', () => {
     showRate = !showRate; $('rate').hidden = !showRate;
@@ -260,7 +317,7 @@ if (typeof document !== 'undefined') {
   });
   $('start-button').addEventListener('click', start);
   $('clean-button').addEventListener('click', clean);
-  if (settings.salary) start(); else { applyShift(0); update(); }
+  if (settings.salary && lastEarnings === null) start(); else { applyShift(0); update(); }
   setInterval(update, 250);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
