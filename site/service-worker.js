@@ -1,4 +1,4 @@
-const CACHE = 'quanta-offclock-v11';
+const CACHE = 'quanta-offclock-v12';
 const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.jpg', './icon-512.jpg', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => event.waitUntil(
@@ -24,7 +24,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await cache.match(event.request);
       if (cached) return cached;
       if (event.request.mode === 'navigate') return cache.match('./index.html');
-      return new Response('目前離線，請稍後再試。', { status: 503, statusText: 'Offline' });
+      return new Response('ç›®å‰é›¢ç·šï¼Œè«‹ç¨å¾Œå†è©¦ã€‚', { status: 503, statusText: 'Offline' });
     }
   })());
 });

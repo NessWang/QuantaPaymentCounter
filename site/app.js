@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'quanta-offclock-settings-v1';
 const DAILY_KEY = 'quanta-offclock-day-v1';
 const LAST_EARNINGS_KEY = 'quanta-offclock-last-earnings-v1';
+const SHUTDOWN_KEY = 'quanta-offclock-shutdown-until-v1';
 const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -19,6 +20,10 @@ export function createPostReminderState(currentSettings, finalEarnings) {
     settings: resetDailySettings(currentSettings),
     lastEarnings: Number.isFinite(finalEarnings) ? Math.max(0, finalEarnings) : 0,
   };
+}
+
+export function getReminderSecondsRemaining(deadlineMs, nowMs) {
+  return Math.ceil(Math.max(0, deadlineMs - nowMs) / 1000);
 }
 
 function localDateKey(date) {
@@ -97,6 +102,7 @@ function loadSettings() {
 
 let settings = typeof localStorage === 'undefined' ? { ...DEFAULTS } : loadSettings();
 let lastEarnings = typeof localStorage === 'undefined' ? null : loadLastEarnings();
+let savedShutdownUntil = typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(SHUTDOWN_KEY));
 let selectedOvertime = 0;
 let turboMode = false;
 let showRate = true;
@@ -104,7 +110,7 @@ let hasStarted = false;
 let hasEnded = false;
 let shift = null;
 let frozenEarnings = null;
-let shutdownUntil = 0;
+let shutdownUntil = Number.isFinite(savedShutdownUntil) && savedShutdownUntil > 0 ? savedShutdownUntil : 0;
 
 function rollOverDailyState(now) {
   if (typeof localStorage === 'undefined') return;
@@ -119,6 +125,7 @@ function rollOverDailyState(now) {
   settings = resetDailySettings(settings);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   localStorage.removeItem(LAST_EARNINGS_KEY);
+  localStorage.removeItem(SHUTDOWN_KEY);
   lastEarnings = null;
   localStorage.setItem(DAILY_KEY, today);
   selectedOvertime = 0;
@@ -152,6 +159,7 @@ function start() {
   if (!applyShift()) return;
   lastEarnings = null;
   localStorage.removeItem(LAST_EARNINGS_KEY);
+  localStorage.removeItem(SHUTDOWN_KEY);
   hasStarted = true;
   hasEnded = false;
   frozenEarnings = null;
@@ -196,7 +204,7 @@ function renderOvertimeButtons() {
   }));
 }
 function resetAfterReminder() {
-  const finalEarnings = frozenEarnings?.amount
+  const finalEarnings = frozenEarnings?.amount ?? lastEarnings
     ?? calculateShiftEarnings(shift, new Date(), Number(settings.salary), turboMode, settings.transportBus).amount;
   const state = createPostReminderState(settings, finalEarnings);
   settings = state.settings;
@@ -212,6 +220,7 @@ function resetAfterReminder() {
   shift = null;
   frozenEarnings = null;
   shutdownUntil = 0;
+  localStorage.removeItem(SHUTDOWN_KEY);
   applyShift(0);
   $('turbo-button').classList.remove('turbo-on');
   $('turbo-button').setAttribute('aria-pressed', 'false');
@@ -224,6 +233,14 @@ function resetAfterReminder() {
 
 function update() {
   const now = new Date();
+  if (shutdownUntil > 0) {
+    if (now.getTime() >= shutdownUntil) {
+      resetAfterReminder();
+      return;
+    }
+    renderShutdownReminder(now);
+    return;
+  }
   rollOverDailyState(now);
   $('today-label').textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full' }).format(now);
   $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
@@ -252,7 +269,11 @@ function update() {
   const calculatedEarnings = calculateShiftEarnings(shift, now, Number(settings.salary), turboMode, settings.transportBus);
   let earnings = calculatedEarnings;
   if (remainingMs <= 0) {
-    if (frozenEarnings === null) frozenEarnings = calculatedEarnings;
+    if (frozenEarnings === null) {
+      frozenEarnings = calculatedEarnings;
+      lastEarnings = frozenEarnings.amount;
+      localStorage.setItem(LAST_EARNINGS_KEY, String(lastEarnings));
+    }
     earnings = frozenEarnings;
   } else {
     frozenEarnings = null;
@@ -269,8 +290,11 @@ function update() {
   hasEnded = true;
   $('greeting').textContent = '下班時間到了！';
   $('progress-label').textContent = '100%'; $('progress-bar').style.width = '100%';
-  if (!shutdownUntil) shutdownUntil = Date.now() + 300_000;
-  const warningSeconds = Math.ceil(Math.max(0, shutdownUntil - Date.now()) / 1000);
+  if (!shutdownUntil) {
+    shutdownUntil = shift.end.getTime() + 300_000;
+    localStorage.setItem(SHUTDOWN_KEY, String(shutdownUntil));
+  }
+  const warningSeconds = getReminderSecondsRemaining(shutdownUntil, now.getTime());
   if (warningSeconds > 0) {
     const blink = Math.floor(Date.now() / 500) % 2 === 0;
     setLed(blink ? 'blink-red' : 'blink-white', `下班提醒 ${String(Math.floor(warningSeconds / 60)).padStart(2, '0')}:${String(warningSeconds % 60).padStart(2, '0')}`);
@@ -278,6 +302,21 @@ function update() {
   } else {
     resetAfterReminder();
   }
+}
+
+function renderShutdownReminder(now) {
+  $('today-label').textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full' }).format(now);
+  $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
+  $('hours').textContent = $('minutes').textContent = $('seconds').textContent = '00';
+  $('progress-label').textContent = '100%'; $('progress-bar').style.width = '100%';
+  $('greeting').textContent = '下班時間到了！';
+  $('earned').textContent = lastEarnings !== null ? formatMoney(lastEarnings) : formatMoney(0);
+  $('salary-note').textContent = '本次班次最終累計';
+  $('rate').textContent = '—';
+  const warningSeconds = getReminderSecondsRemaining(shutdownUntil, now.getTime());
+  const blink = Math.floor(now.getTime() / 500) % 2 === 0;
+  setLed(blink ? 'blink-red' : 'blink-white', `下班提醒 ${String(Math.floor(warningSeconds / 60)).padStart(2, '0')}:${String(warningSeconds % 60).padStart(2, '0')}`);
+  $('status-message').textContent = '辛苦了！下班提醒倒數 5 分鐘。';
 }
 function openSettings() {
   $('salary-input').value = settings.salary; $('start-input').value = settings.start; $('end-input').value = settings.end;
@@ -319,7 +358,7 @@ if (typeof document !== 'undefined') {
   });
   $('start-button').addEventListener('click', start);
   $('clean-button').addEventListener('click', clean);
-  if (settings.salary && lastEarnings === null) start(); else { applyShift(0); update(); }
+  if (settings.salary && lastEarnings === null && shutdownUntil === 0) start(); else { applyShift(0); update(); }
   setInterval(update, 250);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
@@ -340,9 +379,9 @@ if (typeof document !== 'undefined') {
 
     window.addEventListener('load', checkForUpdate, { once: true });
     // iOS may suspend Home Screen apps between launches; check whenever the app returns.
-    window.addEventListener('pageshow', () => { if (document.readyState === 'complete') checkForUpdate(); });
+    window.addEventListener('pageshow', () => { if (document.readyState === 'complete') { update(); checkForUpdate(); } });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkForUpdate();
+      if (document.visibilityState === 'visible') { update(); checkForUpdate(); }
     });
   }
 }

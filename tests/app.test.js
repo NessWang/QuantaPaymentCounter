@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateEarnings, calculateShiftEarnings, createPostReminderState, getShift, parseTime, resetDailySettings } from '../site/app.js';
+import { calculateEarnings, calculateShiftEarnings, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings } from '../site/app.js';
+
+test('reminder counts elapsed real time while the app is suspended', () => {
+  const deadline = 301_000;
+  assert.equal(getReminderSecondsRemaining(deadline, 180_000), 121);
+  assert.equal(getReminderSecondsRemaining(deadline, 301_000), 0);
+  assert.equal(getReminderSecondsRemaining(deadline, 400_000), 0);
+});
 
 test('daily reset preserves salary, transit choice, and configured work hours', () => {
   assert.deepEqual(
