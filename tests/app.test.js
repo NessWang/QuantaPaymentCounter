@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { calculateEarnings, calculateShiftEarnings, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings } from '../site/app.js';
+
+test('countdown container has the id used by the app controller', () => {
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<div id="countdown" class="countdown"/);
+});
 
 test('reminder counts elapsed real time while the app is suspended', () => {
   const deadline = 301_000;

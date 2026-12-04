@@ -1,4 +1,4 @@
-const CACHE = 'quanta-offclock-v12';
+const CACHE = 'quanta-offclock-v13';
 const CORE = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.jpg', './icon-512.jpg', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => event.waitUntil(
