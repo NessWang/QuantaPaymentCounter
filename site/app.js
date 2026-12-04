@@ -246,8 +246,7 @@ function update() {
   $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
   if (!hasStarted || !shift) {
     $('status-message').textContent = settings.salary ? '按下 START 開始倒數，或選擇加班時數。' : '請先從齒輪輸入月薪，再開始倒數。';
-    $('greeting').textContent = '準備開始新一輪';
-    $('countdown').hidden = true;
+    $('greeting').textContent = '離下班，還有';
     $('hours').textContent = $('minutes').textContent = $('seconds').textContent = '00';
     $('progress-label').textContent = '待命'; $('progress-bar').style.width = '0%';
     $('earned').textContent = lastEarnings !== null
@@ -259,7 +258,6 @@ function update() {
     $('rate').textContent = '—'; setLed('green', '待命中');
     return;
   }
-  $('countdown').hidden = false;
   const remainingMs = Math.max(0, shift.end - now);
   const elapsedSeconds = Math.max(0, Math.min(shift.durationMs / 1000, (now - shift.start) / 1000));
   const totalSeconds = shift.durationMs / 1000;
@@ -290,7 +288,6 @@ function update() {
     return;
   }
   hasEnded = true;
-  $('countdown').hidden = true;
   $('greeting').textContent = '下班時間到了！';
   $('progress-label').textContent = '100%'; $('progress-bar').style.width = '100%';
   if (!shutdownUntil) {
@@ -311,7 +308,6 @@ function renderShutdownReminder(now) {
   $('today-label').textContent = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full' }).format(now);
   $('clock').textContent = `現在時間 ${new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)}`;
   $('hours').textContent = $('minutes').textContent = $('seconds').textContent = '00';
-  $('countdown').hidden = true;
   $('progress-label').textContent = '100%'; $('progress-bar').style.width = '100%';
   $('greeting').textContent = '下班時間到了！';
   $('earned').textContent = lastEarnings !== null ? formatMoney(lastEarnings) : formatMoney(0);
