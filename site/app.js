@@ -2,6 +2,7 @@ const STORAGE_KEY = 'quanta-offclock-settings-v1';
 const DAILY_KEY = 'quanta-offclock-day-v1';
 const LAST_EARNINGS_KEY = 'quanta-offclock-last-earnings-v1';
 const SHUTDOWN_KEY = 'quanta-offclock-shutdown-until-v1';
+const ACTIVE_SHIFT_KEY = 'quanta-offclock-active-shift-v1';
 const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
@@ -29,6 +30,19 @@ export function createDailyResetState(currentSettings, currentEarnings) {
     selectedOvertime: 0,
     turboMode: false,
     hasStarted: false,
+  };
+}
+
+export function restoreActiveShiftSnapshot(snapshot, now) {
+  if (!snapshot || !Number.isFinite(snapshot.startMs) || !Number.isFinite(snapshot.endMs) || snapshot.endMs <= snapshot.startMs) return null;
+  const start = new Date(snapshot.startMs);
+  const end = new Date(snapshot.endMs);
+  if (localDateKey(start) !== localDateKey(now)) return null;
+  if (![0, ...OVERTIME_HOURS].includes(snapshot.selectedOvertime)) return null;
+  return {
+    shift: { start, end, durationMs: end.getTime() - start.getTime() },
+    selectedOvertime: snapshot.selectedOvertime,
+    turboMode: snapshot.turboMode === true,
   };
 }
 
@@ -110,6 +124,61 @@ function loadSettings() {
   } catch { return { ...DEFAULTS }; }
 }
 
+function saveActiveShift() {
+  if (!hasStarted || !shift) return;
+  localStorage.setItem(ACTIVE_SHIFT_KEY, JSON.stringify({
+    startMs: shift.start.getTime(),
+    endMs: shift.end.getTime(),
+    selectedOvertime,
+    turboMode,
+  }));
+}
+
+function restoreActiveShift(now) {
+  if (shutdownUntil > 0) return false;
+  try {
+    const snapshot = JSON.parse(localStorage.getItem(ACTIVE_SHIFT_KEY));
+    if (snapshot && Number.isFinite(snapshot.startMs) && Number.isFinite(snapshot.endMs)
+      && snapshot.endMs > snapshot.startMs
+      && snapshot.startMs < now.getTime()
+      && localDateKey(new Date(snapshot.startMs)) !== localDateKey(now)) {
+      const endedShift = {
+        start: new Date(snapshot.startMs),
+        end: new Date(snapshot.endMs),
+        durationMs: snapshot.endMs - snapshot.startMs,
+      };
+      lastEarnings = calculateShiftEarnings(endedShift, endedShift.end, Number(settings.salary), snapshot.turboMode === true, settings.transportBus).amount;
+      localStorage.setItem(LAST_EARNINGS_KEY, String(lastEarnings));
+      localStorage.removeItem(ACTIVE_SHIFT_KEY);
+      return false;
+    }
+    const restored = restoreActiveShiftSnapshot(snapshot, now);
+    if (!restored) {
+      localStorage.removeItem(ACTIVE_SHIFT_KEY);
+      return false;
+    }
+    shift = restored.shift;
+    selectedOvertime = restored.selectedOvertime;
+    turboMode = restored.turboMode;
+    hasStarted = true;
+    $('end-time').textContent = formatTime(shift.end);
+    $('cross-day').textContent = shift.end.toDateString() !== shift.start.toDateString() ? '（已跨日）' : '';
+    const overtimeButton = [...document.querySelectorAll('.overtime-button')]
+      .find((button) => Number(button.dataset.hours) === selectedOvertime);
+    document.querySelectorAll('.overtime-button').forEach((button) => {
+      button.classList.toggle('selected', button === overtimeButton);
+      button.classList.toggle('selected-danger', button === overtimeButton && selectedOvertime > 4);
+    });
+    $('turbo-button').classList.toggle('turbo-on', turboMode);
+    $('turbo-button').setAttribute('aria-pressed', String(turboMode));
+    $('turbo-button').textContent = turboMode ? 'Turbo 已啟用' : 'Turbo mode';
+    return true;
+  } catch {
+    localStorage.removeItem(ACTIVE_SHIFT_KEY);
+    return false;
+  }
+}
+
 let settings = typeof localStorage === 'undefined' ? { ...DEFAULTS } : loadSettings();
 let lastEarnings = typeof localStorage === 'undefined' ? null : loadLastEarnings();
 let savedShutdownUntil = typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(SHUTDOWN_KEY));
@@ -137,6 +206,7 @@ function rollOverDailyState(now) {
   lastEarnings = resetState.lastEarnings;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   localStorage.removeItem(SHUTDOWN_KEY);
+  localStorage.removeItem(ACTIVE_SHIFT_KEY);
   localStorage.setItem(DAILY_KEY, today);
   selectedOvertime = resetState.selectedOvertime;
   turboMode = resetState.turboMode;
@@ -174,6 +244,7 @@ function start() {
   hasEnded = false;
   frozenEarnings = null;
   shutdownUntil = 0;
+  saveActiveShift();
   update();
 }
 function clean() {
@@ -207,7 +278,7 @@ function selectOvertime(hours, button) {
 function renderOvertimeButtons() {
   $('overtime-grid').replaceChildren(...OVERTIME_HOURS.map((hours) => {
     const button = document.createElement('button');
-    button.type = 'button'; button.className = 'button overtime-button'; button.textContent = `+${hours}h`;
+    button.type = 'button'; button.className = 'button overtime-button'; button.dataset.hours = String(hours); button.textContent = `+${hours}h`;
     button.setAttribute('aria-label', `設定加班 ${hours} 小時`);
     button.addEventListener('click', () => selectOvertime(hours, button));
     return button;
@@ -231,6 +302,7 @@ function resetAfterReminder() {
   frozenEarnings = null;
   shutdownUntil = 0;
   localStorage.removeItem(SHUTDOWN_KEY);
+  localStorage.removeItem(ACTIVE_SHIFT_KEY);
   applyShift(0);
   $('turbo-button').classList.remove('turbo-on');
   $('turbo-button').setAttribute('aria-pressed', 'false');
@@ -306,6 +378,7 @@ function update() {
   if (!shutdownUntil) {
     shutdownUntil = shift.end.getTime() + 300_000;
     localStorage.setItem(SHUTDOWN_KEY, String(shutdownUntil));
+    localStorage.removeItem(ACTIVE_SHIFT_KEY);
   }
   const warningSeconds = getReminderSecondsRemaining(shutdownUntil, now.getTime());
   if (warningSeconds > 0) {
@@ -368,11 +441,11 @@ if (typeof document !== 'undefined') {
     turboMode = !turboMode;
     $('turbo-button').classList.toggle('turbo-on', turboMode);
     $('turbo-button').setAttribute('aria-pressed', String(turboMode));
-    $('turbo-button').textContent = turboMode ? 'Turbo 已啟用' : 'Turbo mode'; update();
+    $('turbo-button').textContent = turboMode ? 'Turbo 已啟用' : 'Turbo mode'; saveActiveShift(); update();
   });
   $('start-button').addEventListener('click', start);
   $('clean-button').addEventListener('click', clean);
-  applyShift(0);
+  if (!restoreActiveShift(new Date())) applyShift(0);
   update();
   setInterval(update, 250);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

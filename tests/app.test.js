@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { calculateEarnings, calculateShiftEarnings, createDailyResetState, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings } from '../site/app.js';
+import { calculateEarnings, calculateShiftEarnings, createDailyResetState, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings, restoreActiveShiftSnapshot } from '../site/app.js';
 
 test('countdown container has the id used by the app controller', () => {
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
@@ -33,6 +33,15 @@ test('daily reset returns to idle and retains the last earnings until START', ()
       hasStarted: false,
     },
   );
+});
+
+test('active shift resumes on the same day and does not resume on the next day', () => {
+  const snapshot = { startMs: new Date(2026, 0, 5, 7).getTime(), endMs: new Date(2026, 0, 5, 16).getTime(), selectedOvertime: 1.5, turboMode: true };
+  const sameDay = restoreActiveShiftSnapshot(snapshot, new Date(2026, 0, 5, 12));
+  assert.equal(sameDay.shift.end.getHours(), 16);
+  assert.equal(sameDay.selectedOvertime, 1.5);
+  assert.equal(sameDay.turboMode, true);
+  assert.equal(restoreActiveShiftSnapshot(snapshot, new Date(2026, 0, 6, 8)), null);
 });
 
 test('five-minute reminder reset keeps final earnings and configured work hours', () => {
