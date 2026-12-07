@@ -3,7 +3,7 @@ const DAILY_KEY = 'quanta-offclock-day-v1';
 const LAST_EARNINGS_KEY = 'quanta-offclock-last-earnings-v1';
 const SHUTDOWN_KEY = 'quanta-offclock-shutdown-until-v1';
 const ACTIVE_SHIFT_KEY = 'quanta-offclock-active-shift-v1';
-const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false };
+const DEFAULTS = { salary: '', start: '07:00', end: '16:00', transportBus: false, showRate: true };
 const OVERTIME_HOURS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
 export function resetDailySettings(current) {
@@ -13,6 +13,7 @@ export function resetDailySettings(current) {
     start: current?.start ?? DEFAULTS.start,
     end: current?.end ?? DEFAULTS.end,
     transportBus: current?.transportBus === true,
+    showRate: current?.showRate !== false,
   };
 }
 
@@ -120,7 +121,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (!saved || typeof saved !== 'object') return { ...DEFAULTS };
-    return { ...DEFAULTS, salary: saved.salary ?? '', start: saved.start ?? DEFAULTS.start, end: saved.end ?? DEFAULTS.end, transportBus: saved.transportBus === true };
+    return { ...DEFAULTS, salary: saved.salary ?? '', start: saved.start ?? DEFAULTS.start, end: saved.end ?? DEFAULTS.end, transportBus: saved.transportBus === true, showRate: saved.showRate !== false };
   } catch { return { ...DEFAULTS }; }
 }
 
@@ -184,7 +185,7 @@ let lastEarnings = typeof localStorage === 'undefined' ? null : loadLastEarnings
 let savedShutdownUntil = typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(SHUTDOWN_KEY));
 let selectedOvertime = 0;
 let turboMode = false;
-let showRate = true;
+let showRate = settings.showRate !== false;
 let hasStarted = false;
 let hasEnded = false;
 let shift = null;
@@ -295,7 +296,6 @@ function resetAfterReminder() {
 
   selectedOvertime = 0;
   turboMode = false;
-  showRate = true;
   hasStarted = false;
   hasEnded = false;
   shift = null;
@@ -307,8 +307,8 @@ function resetAfterReminder() {
   $('turbo-button').classList.remove('turbo-on');
   $('turbo-button').setAttribute('aria-pressed', 'false');
   $('turbo-button').textContent = 'Turbo mode';
-  $('rate').hidden = false;
-  $('rate-toggle').textContent = '隱藏每秒薪資';
+  $('rate').hidden = !showRate;
+  $('rate-toggle').textContent = showRate ? '隱藏每秒薪資' : '顯示每秒薪資';
   document.querySelectorAll('.overtime-button').forEach((button) => button.classList.remove('selected', 'selected-danger'));
   update();
 }
@@ -422,7 +422,7 @@ if (typeof document !== 'undefined') {
     const startValue = $('start-input').value, endValue = $('end-input').value;
     if (salary && (!Number.isFinite(Number(salary)) || Number(salary) <= 0)) { $('form-error').textContent = '月薪請輸入大於 0 的數字，或留空稍後設定。'; return; }
     if (parseTime(startValue) === null || parseTime(endValue) === null || startValue === endValue) { $('form-error').textContent = '請輸入有效的上班與下班時間。'; return; }
-    settings = { salary, start: startValue, end: endValue, transportBus: $('transport-bus-input').checked };
+    settings = { salary, start: startValue, end: endValue, transportBus: $('transport-bus-input').checked, showRate };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); selectedOvertime = 0;
     $('settings-dialog').close();
     if (lastEarnings !== null && !hasStarted) {
@@ -435,6 +435,8 @@ if (typeof document !== 'undefined') {
   $('rate-toggle').addEventListener('click', () => {
     showRate = !showRate; $('rate').hidden = !showRate;
     $('rate-toggle').textContent = showRate ? '隱藏每秒薪資' : '顯示每秒薪資';
+    settings.showRate = showRate;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   });
   $('turbo-button').addEventListener('click', () => {
     if (!turboMode && !window.confirm('週六加班有害健康，是否確定執行？')) return;
@@ -445,6 +447,8 @@ if (typeof document !== 'undefined') {
   });
   $('start-button').addEventListener('click', start);
   $('clean-button').addEventListener('click', clean);
+  $('rate').hidden = !showRate;
+  $('rate-toggle').textContent = showRate ? '隱藏每秒薪資' : '顯示每秒薪資';
   if (!restoreActiveShift(new Date())) applyShift(0);
   update();
   setInterval(update, 250);

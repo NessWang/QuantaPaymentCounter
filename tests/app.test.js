@@ -18,7 +18,7 @@ test('reminder counts elapsed real time while the app is suspended', () => {
 test('daily reset preserves salary, transit choice, and configured work hours', () => {
   assert.deepEqual(
     resetDailySettings({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }),
-    { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
+    { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true, showRate: true },
   );
 });
 
@@ -26,7 +26,7 @@ test('daily reset returns to idle and retains the last earnings until START', ()
   assert.deepEqual(
     createDailyResetState({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }, 1234.56),
     {
-      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
+      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true, showRate: true },
       lastEarnings: 1234.56,
       selectedOvertime: 0,
       turboMode: false,
@@ -51,10 +51,16 @@ test('five-minute reminder reset keeps final earnings and configured work hours'
       1234.56,
     ),
     {
-      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
+      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true, showRate: true },
       lastEarnings: 1234.56,
     },
   );
+});
+
+test('hidden per-second pay preference survives daily and post-reminder resets', () => {
+  const settings = { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true, showRate: false };
+  assert.equal(createDailyResetState(settings, 1234.56).settings.showRate, false);
+  assert.equal(createPostReminderState(settings, 1234.56).settings.showRate, false);
 });
 
 test('parseTime accepts valid 24-hour time and rejects invalid values', () => {
