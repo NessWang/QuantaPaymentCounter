@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { calculateEarnings, calculateShiftEarnings, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings } from '../site/app.js';
+import { calculateEarnings, calculateShiftEarnings, createDailyResetState, createPostReminderState, getReminderSecondsRemaining, getShift, parseTime, resetDailySettings } from '../site/app.js';
 
 test('countdown container has the id used by the app controller', () => {
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
@@ -19,6 +19,19 @@ test('daily reset preserves salary, transit choice, and configured work hours', 
   assert.deepEqual(
     resetDailySettings({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }),
     { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
+  );
+});
+
+test('daily reset returns to idle and retains the last earnings until START', () => {
+  assert.deepEqual(
+    createDailyResetState({ salary: '50350.5', start: '09:00', end: '18:00', transportBus: true }, 1234.56),
+    {
+      settings: { salary: '50350.5', start: '09:00', end: '18:00', transportBus: true },
+      lastEarnings: 1234.56,
+      selectedOvertime: 0,
+      turboMode: false,
+      hasStarted: false,
+    },
   );
 });
 

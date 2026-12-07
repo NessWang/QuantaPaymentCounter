@@ -22,6 +22,16 @@ export function createPostReminderState(currentSettings, finalEarnings) {
   };
 }
 
+export function createDailyResetState(currentSettings, currentEarnings) {
+  return {
+    settings: resetDailySettings(currentSettings),
+    lastEarnings: Number.isFinite(currentEarnings) && currentEarnings >= 0 ? currentEarnings : null,
+    selectedOvertime: 0,
+    turboMode: false,
+    hasStarted: false,
+  };
+}
+
 export function getReminderSecondsRemaining(deadlineMs, nowMs) {
   return Math.ceil(Math.max(0, deadlineMs - nowMs) / 1000);
 }
@@ -122,18 +132,18 @@ function rollOverDailyState(now) {
   }
   if (savedDay === today) return;
 
-  settings = resetDailySettings(settings);
+  const resetState = createDailyResetState(settings, lastEarnings);
+  settings = resetState.settings;
+  lastEarnings = resetState.lastEarnings;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  localStorage.removeItem(LAST_EARNINGS_KEY);
   localStorage.removeItem(SHUTDOWN_KEY);
-  lastEarnings = null;
   localStorage.setItem(DAILY_KEY, today);
-  selectedOvertime = 0;
-  turboMode = false;
+  selectedOvertime = resetState.selectedOvertime;
+  turboMode = resetState.turboMode;
   hasEnded = false;
   frozenEarnings = null;
   shutdownUntil = 0;
-  hasStarted = Boolean(settings.salary);
+  hasStarted = resetState.hasStarted;
   applyShift(0);
   $('turbo-button').classList.remove('turbo-on');
   $('turbo-button').setAttribute('aria-pressed', 'false');
@@ -362,7 +372,8 @@ if (typeof document !== 'undefined') {
   });
   $('start-button').addEventListener('click', start);
   $('clean-button').addEventListener('click', clean);
-  if (settings.salary && lastEarnings === null && shutdownUntil === 0) start(); else { applyShift(0); update(); }
+  applyShift(0);
+  update();
   setInterval(update, 250);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
